@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat 07 — Chart Review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#080D18;
+    --panel:#111A2E;
+    --panel-2:#182444;
+    --panel-3:#1D2B4F;
+    --border:#263353;
+    --text:#E7ECF3;
+    --text-dim:#8592AD;
+    --text-faint:#5A6788;
+    --green:#39D98A;
+    --green-dim:#1B4A38;
+    --amber:#F5A623;
+    --amber-dim:#4A3A15;
+    --red:#FF6B6B;
+    --red-dim:#4A2020;
+    --blue:#5B9DFF;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --sans:'IBM Plex Sans',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  ::selection{background:var(--green-dim);color:var(--green);}
+  a{color:var(--blue);}
+
+  /* ============ MONITOR HEADER ============ */
+  .monitor{
+    position:sticky; top:0; z-index:50;
+    background:linear-gradient(180deg,#0B1224 0%, #0A0F1E 100%);
+    border-bottom:1px solid var(--border);
+    padding:10px 18px 8px;
+  }
+  .monitor-top{
+    display:flex; align-items:baseline; justify-content:space-between;
+    gap:12px; flex-wrap:wrap; margin-bottom:4px;
+  }
+  .monitor-id{
+    font-family:var(--mono); font-size:11px; letter-spacing:.14em;
+    color:var(--text-faint); text-transform:uppercase;
+  }
+  .monitor-id b{color:var(--text-dim); font-weight:600;}
+  .monitor-readouts{
+    display:flex; gap:22px; font-family:var(--mono);
+  }
+  .readout{ text-align:right; }
+  .readout .val{ font-size:20px; font-weight:600; line-height:1; }
+  .readout .lbl{ font-size:9px; letter-spacing:.1em; color:var(--text-faint); text-transform:uppercase; }
+  .readout.rev .val{color:var(--blue);}
+  .readout.acc .val{color:var(--green);}
+  .readout.streak .val{color:var(--amber);}
+  .wave-wrap{
+    height:44px; width:100%; position:relative; overflow:hidden;
+    border-radius:4px;
+  }
+  .wave-wrap svg{ width:200%; height:100%; display:block; }
+  #wavePath{
+    fill:none; stroke:var(--green); stroke-width:1.6;
+    filter:drop-shadow(0 0 3px currentColor);
+    animation:scroll-wave 4.5s linear infinite;
+  }
+  @keyframes scroll-wave{ from{transform:translateX(0);} to{transform:translateX(-50%);} }
+  .grid-line{ stroke:var(--border); stroke-width:1; opacity:.5; }
+
+  /* ============ LAYOUT ============ */
+  .shell{
+    display:grid;
+    grid-template-columns:230px 1fr;
+    max-width:1240px; margin:0 auto;
+    min-height:calc(100vh - 90px);
+  }
+  @media (max-width:860px){ .shell{grid-template-columns:1fr;} .sidebar{display:none;} .sidebar.open{display:block;} }
+
+  .sidebar{
+    border-right:1px solid var(--border);
+    padding:18px 10px;
+    position:sticky; top:90px; align-self:start;
+    height:calc(100vh - 90px); overflow-y:auto;
+  }
+  .chart-label{
+    font-family:var(--mono); font-size:10px; letter-spacing:.14em;
+    color:var(--text-faint); text-transform:uppercase; padding:0 10px 8px;
+  }
+  .nav-item{
+    display:flex; align-items:center; gap:9px;
+    width:100%; text-align:left; background:none; border:none; cursor:pointer;
+    color:var(--text-dim); font-family:var(--sans); font-size:13.5px; font-weight:500;
+    padding:9px 10px; border-radius:7px; margin-bottom:2px;
+  }
+  .nav-item .tick{
+    width:6px; height:6px; border-radius:50%; background:var(--border); flex-shrink:0;
+  }
+  .nav-item:hover{ background:var(--panel); color:var(--text); }
+  .nav-item.active{ background:var(--panel-2); color:var(--text); }
+  .nav-item.active .tick{ background:var(--green); box-shadow:0 0 6px var(--green); }
+  .nav-count{ margin-left:auto; font-family:var(--mono); font-size:10.5px; color:var(--text-faint); }
+
+  .drill-launch{
+    margin:16px 10px 4px; padding:11px 12px; border-radius:8px;
+    background:linear-gradient(135deg, var(--red-dim), #2a1420);
+    border:1px solid #5c2b2b; cursor:pointer; width:calc(100% - 20px);
+    color:var(--red); font-family:var(--mono); font-size:11.5px; font-weight:600;
+    letter-spacing:.04em; text-align:left; line-height:1.5;
+  }
+  .drill-launch:hover{ border-color:var(--red); }
+  .drill-launch small{ display:block; color:#c98686; font-weight:400; font-size:10px; margin-top:2px;}
+
+  .main{ padding:24px 26px 80px; min-width:0; }
+
+  .section{ display:none; }
+  .section.active{ display:block; animation:fadein .25s ease; }
+  @keyframes fadein{ from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;} }
+
+  .section-head{ margin-bottom:22px; }
+  .eyebrow{
+    font-family:var(--mono); font-size:11px; letter-spacing:.16em; color:var(--text-faint);
+    text-transform:uppercase; margin:0 0 6px;
+  }
+  .section-head h1{ margin:0; font-size:26px; font-weight:600; letter-spacing:-.01em; }
+  .section-head p{ margin:8px 0 0; color:var(--text-dim); font-size:14.5px; max-width:60ch; line-height:1.55; }
+
+  /* topic cards */
+  .topic{
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    margin-bottom:14px; overflow:hidden;
+  }
+  .topic-head{
+    display:flex; align-items:center; gap:10px; padding:14px 16px; cursor:pointer;
+    user-select:none;
+  }
+  .topic-head:hover{ background:var(--panel-2); }
+  .topic-head .chev{ color:var(--text-faint); font-size:11px; transition:transform .2s; flex-shrink:0; }
+  .topic.open .topic-head .chev{ transform:rotate(90deg); color:var(--green); }
+  .topic-head h3{ margin:0; font-size:15px; font-weight:600; flex:1; }
+  .topic-tag{
+    font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; color:var(--text-faint);
+    border:1px solid var(--border); padding:2px 7px; border-radius:20px; text-transform:uppercase;
+  }
+  .topic-body{ display:none; padding:2px 18px 18px; }
+  .topic.open .topic-body{ display:block; }
+  .topic-body p{ color:var(--text-dim); font-size:14px; line-height:1.65; margin:0 0 12px;}
+  .topic-body ul{ margin:0 0 12px; padding-left:19px; color:var(--text-dim); font-size:13.8px; line-height:1.7; }
+  .topic-body li{ margin-bottom:2px; }
+  .topic-body li b, .topic-body strong{ color:var(--text); font-weight:600; }
+  .topic-body h4{ font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-faint); margin:14px 0 7px; font-family:var(--mono);}
+
+  table{ width:100%; border-collapse:collapse; margin:6px 0 14px; font-size:13px; }
+  th{
+    text-align:left; font-family:var(--mono); font-size:10px; letter-spacing:.06em;
+    text-transform:uppercase; color:var(--text-faint); padding:7px 10px;
+    border-bottom:1px solid var(--border); font-weight:500;
+  }
+  td{ padding:8px 10px; border-bottom:1px solid #1a2440; color:var(--text-dim); vertical-align:top; }
+  td b, td strong{ color:var(--text); font-weight:600; }
+  tr:last-child td{ border-bottom:none; }
+  .crit{ color:var(--red) !important; font-weight:600; }
+  .warn{ color:var(--amber) !important; font-weight:600; }
+  .ok{ color:var(--green) !important; font-weight:600; }
+
+  /* flip cards (pearls) */
+  .pearl-row{
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr));
+    gap:10px; margin-top:8px;
+  }
+  .pearl{
+    perspective:1000px; height:108px; cursor:pointer;
+  }
+  .pearl-inner{
+    position:relative; width:100%; height:100%; text-align:left;
+    transition:transform .5s cubic-bezier(.4,.2,.2,1); transform-style:preserve-3d;
+  }
+  .pearl.flipped .pearl-inner{ transform:rotateY(180deg); }
+  .pearl-face{
+    position:absolute; inset:0; backface-visibility:hidden;
+    border-radius:8px; padding:11px 12px; display:flex; flex-direction:column;
+    border:1px solid var(--border);
+  }
+  .pearl-face.front{ background:var(--panel-2); justify-content:space-between; }
+  .pearl-face.front .q{ font-size:12.5px; color:var(--text); line-height:1.45; font-weight:500; }
+  .pearl-face.front .hint{ font-family:var(--mono); font-size:9px; color:var(--text-faint); letter-spacing:.06em; text-transform:uppercase; }
+  .pearl-face.back{
+    background:linear-gradient(135deg,var(--green-dim),#0e2a20); transform:rotateY(180deg);
+    justify-content:center;
+  }
+  .pearl-face.back .a{ font-size:13px; color:var(--green); font-weight:600; line-height:1.4; }
+
+  /* ============ DRILL MODE ============ */
+  .drill-overlay{
+    position:fixed; inset:0; background:rgba(6,9,17,.88); backdrop-filter:blur(6px);
+    z-index:100; display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  .drill-overlay.active{ display:flex; }
+  .drill-card{
+    width:100%; max-width:560px; background:var(--panel); border:1px solid var(--border);
+    border-radius:14px; padding:28px 26px; position:relative;
+  }
+  .drill-close{
+    position:absolute; top:14px; right:16px; background:none; border:none; color:var(--text-faint);
+    font-size:18px; cursor:pointer; font-family:var(--mono);
+  }
+  .drill-close:hover{ color:var(--text); }
+  .drill-meta{
+    display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;
+    font-family:var(--mono); font-size:11px; color:var(--text-faint); letter-spacing:.06em;
+  }
+  .drill-meta .cat{ color:var(--blue); text-transform:uppercase; }
+  .drill-progress{
+    height:3px; background:var(--border); border-radius:3px; margin-bottom:22px; overflow:hidden;
+  }
+  .drill-progress-bar{ height:100%; background:var(--green); transition:width .3s; }
+  .drill-q{ font-size:19px; font-weight:600; line-height:1.4; margin-bottom:20px; min-height:80px; }
+  .drill-answer{
+    background:var(--panel-2); border:1px dashed var(--border); border-radius:9px;
+    padding:15px 16px; margin-bottom:20px; font-size:15px; color:var(--green); font-weight:500;
+    line-height:1.5; display:none;
+  }
+  .drill-answer.shown{ display:block; }
+  .drill-btns{ display:flex; gap:10px; flex-wrap:wrap; }
+  .btn{
+    font-family:var(--sans); font-weight:600; font-size:13.5px; padding:10px 18px;
+    border-radius:8px; border:1px solid var(--border); cursor:pointer; background:var(--panel-2);
+    color:var(--text);
+  }
+  .btn:hover{ border-color:var(--text-faint); }
+  .btn.primary{ background:var(--blue); border-color:var(--blue); color:#08101f; }
+  .btn.correct{ background:var(--green-dim); border-color:var(--green); color:var(--green); }
+  .btn.correct:hover{ background:var(--green); color:#08101f; }
+  .btn.wrong{ background:var(--red-dim); border-color:var(--red); color:var(--red); }
+  .btn.wrong:hover{ background:var(--red); color:#08101f; }
+  .drill-done{ text-align:center; padding:20px 0; }
+  .drill-done .score{ font-family:var(--mono); font-size:44px; font-weight:700; color:var(--green); }
+  .drill-done p{ color:var(--text-dim); margin:8px 0 20px; }
+
+  /* mobile nav toggle */
+  .mobile-toggle{ display:none; }
+  @media (max-width:860px){
+    .mobile-toggle{
+      display:block; margin:14px 26px 0; background:var(--panel); border:1px solid var(--border);
+      color:var(--text-dim); font-family:var(--mono); font-size:12px; padding:9px 14px; border-radius:8px;
+      cursor:pointer;
+    }
+    .main{ padding:14px 18px 60px; }
+  }
+  ::-webkit-scrollbar{ width:9px; height:9px; }
+  ::-webkit-scrollbar-thumb{ background:var(--panel-3); border-radius:6px; }
+</style>
+</head>
+<body>
+
+<div class="monitor">
+  <div class="monitor-top">
+    <div class="monitor-id">CHAT 07 &nbsp;·&nbsp; <b>Surgery · Medicine · Community Medicine · Patient Safety</b> &nbsp;·&nbsp; Module 12</div>
+    <div class="monitor-readouts">
+      <div class="readout rev"><div class="val" id="statReviewed">0</div><div class="lbl">Pearls seen</div></div>
+      <div class="readout acc"><div class="val" id="statAcc">—</div><div class="lbl">Drill accuracy</div></div>
+      <div class="readout streak"><div class="val" id="statStreak">0</div><div class="lbl">Streak</div></div>
+    </div>
+  </div>
+  <div class="wave-wrap">
+    <svg viewBox="0 0 600 44" preserveAspectRatio="none">
+      <line class="grid-line" x1="0" y1="11" x2="600" y2="11"/>
+      <line class="grid-line" x1="0" y1="22" x2="600" y2="22"/>
+      <line class="grid-line" x1="0" y1="33" x2="600" y2="33"/>
+      <path id="wavePath" d="M0,22 L60,22 L75,22 L82,6 L90,38 L97,22 L150,22 L210,22 L225,22 L232,6 L240,38 L247,22 L300,22
+                             L360,22 L375,22 L382,6 L390,38 L397,22 L450,22 L510,22 L525,22 L532,6 L540,38 L547,22 L600,22"/>
+    </svg>
+  </div>
+</div>
+
+<button class="mobile-toggle" id="mobileToggle">☰ Sections</button>
+
+<div class="shell">
+  <nav class="sidebar" id="sidebar">
+    <div class="chart-label">Chart Sections</div>
+    <div id="navList"></div>
+    <button class="drill-launch" id="drillLaunch">▶ RAPID-FIRE DRILL
+      <small>40 questions · self-scored · all subjects</small>
+    </button>
+  </nav>
+
+  <main class="main" id="main"></main>
+</div>
+
+<div class="drill-overlay" id="drillOverlay">
+  <div class="drill-card" id="drillCard"></div>
+</div>
+
+<script>
+/* ============================================================
+   DATA
+   ============================================================ */
+const sections = [
+  {
+    id:'wound', label:'Wound Healing', tag:'F2-S-001',
+    intro:'How tissue repairs itself, phase by phase, and the two ways a wound is allowed to close.',
+    topics:[
+      {
+        title:'Phases of wound healing',
+        body:`
+        <table>
+          <tr><th>Phase</th><th>Timing</th><th>Key cells / events</th></tr>
+          <tr><td><b>Hemostasis</b></td><td>0–24 hrs</td><td>Vasoconstriction → platelet plug (vWF + GPIb) → fibrin clot</td></tr>
+          <tr><td><b>Inflammation</b></td><td>Hrs–days, peaks Day 2–3</td><td>Neutrophils first (6–24h) → Macrophages (Day 2–5, <span class="ok">most important cell</span>) → Lymphocytes (Day 5–7)</td></tr>
+          <tr><td><b>Proliferation</b></td><td>Day 3–21</td><td>Angiogenesis (VEGF, FGF), fibroplasia (Type III → Type I collagen), epithelialization (EGF)</td></tr>
+          <tr><td><b>Remodeling</b></td><td>Week 3 – 2 yrs</td><td>Type I replaces Type III, cross-linking (lysyl oxidase), contraction (myofibroblasts). Peak strength ~3 months, max <span class="warn">~80% of original</span></td></tr>
+        </table>
+        <p>Collagen synthesis needs <b>Vitamin C</b> (hydroxylates proline/lysine), <b>iron</b>, <b>oxygen</b>, and <b>zinc</b>. Superficial re-epithelialization completes in <b>24–48 hours</b>.</p>`,
+        pearls:[
+          {q:'First cells to arrive at a wound?', a:'Neutrophils (6–24 hrs)'},
+          {q:'Most important orchestrating cell in healing?', a:'Macrophages'},
+          {q:'First type of collagen laid down?', a:'Type III (later replaced by Type I)'},
+          {q:'Maximum tensile strength a healed wound reaches?', a:'~80% of original — never 100%'},
+          {q:'Enzyme that cross-links collagen?', a:'Lysyl oxidase (needs copper)'},
+          {q:'Why does Vit C deficiency impair healing?', a:"Can't hydroxylate proline/lysine → unstable collagen"}
+        ]
+      },
+      {
+        title:'Primary vs secondary vs tertiary intention',
+        body:`
+        <table>
+          <tr><th>Feature</th><th>Primary</th><th>Secondary</th></tr>
+          <tr><td>Wound edges</td><td><b>Approximated</b> (sutured)</td><td>Left open</td></tr>
+          <tr><td>Granulation tissue</td><td>Minimal</td><td><b>Abundant</b></td></tr>
+          <tr><td>Contraction</td><td>Minimal</td><td><b>Significant</b> (myofibroblasts)</td></tr>
+          <tr><td>Scar / infection risk</td><td>Minimal / lower</td><td>Larger / higher</td></tr>
+        </table>
+        <p><b>Tertiary (delayed primary):</b> left open, cleaned, closed at 4–5 days — for contaminated wounds.</p>
+        <h4>Keloid vs hypertrophic scar</h4>
+        <ul>
+          <li><b>Hypertrophic</b> — stays within wound margins, regresses over time</li>
+          <li><b>Keloid</b> — extends <b>beyond</b> wound margins, does not regress, more common in dark skin, classic site is the earlobe</li>
+        </ul>`,
+        pearls:[
+          {q:"Secondary intention's most prominent feature vs primary?', a:'Wound contraction + abundant granulation tissue"},
+          {q:'Keloid vs hypertrophic scar — which crosses the wound margin?', a:'Keloid (and does not regress)'}
+        ]
+      },
+      {
+        title:'Factors that delay healing',
+        body:`
+        <ul>
+          <li><b>Local:</b> infection (<span class="crit">most common cause</span> of delayed healing), poor blood supply, foreign bodies, necrotic tissue, radiation</li>
+          <li><b>Systemic:</b> malnutrition, Vit C / zinc / Vit A deficiency, diabetes (↓ neutrophil function, ↓ collagen, neuropathy), corticosteroids (↓ inflammation + collagen + epithelialization), chemotherapy, anemia, old age, immunosuppression</li>
+        </ul>`,
+        pearls:[
+          {q:'#1 cause of delayed wound healing?', a:'Infection'},
+          {q:'Why do diabetic wounds heal poorly?', a:'↓ Neutrophil function, ↓ collagen synthesis, neuropathy, vascular disease'}
+        ]
+      }
+    ]
+  },
+  {
+    id:'burns', label:'Burns', tag:'F2-S-002',
+    intro:'Depth classification, TBSA estimation, fluid math, and the complications examiners love.',
+    topics:[
+      {
+        title:'Depth classification',
+        body:`
+        <table>
+          <tr><th>Degree</th><th>Depth</th><th>Features</th><th>Healing</th></tr>
+          <tr><td>1st (superficial)</td><td>Epidermis only</td><td>Erythema, painful, no blisters</td><td>3–5 days</td></tr>
+          <tr><td>2nd superficial</td><td>Epi + superficial dermis</td><td><b>Blisters</b>, very painful, pink</td><td>7–14 days</td></tr>
+          <tr><td>2nd deep</td><td>Epi + deep dermis</td><td>Pale, less painful (nerve damage)</td><td>21–35 days, scars</td></tr>
+          <tr><td>3rd (full thickness)</td><td>All skin layers</td><td class="crit">Insensate, leathery/waxy, no blisters</td><td class="crit">Never spontaneous — needs grafting</td></tr>
+          <tr><td>4th</td><td>+ muscle/bone</td><td>Charred</td><td>May need amputation</td></tr>
+        </table>`,
+        pearls:[
+          {q:'Which burn depth hurts the MOST?', a:'2nd degree superficial — nerve endings intact & exposed'},
+          {q:'Why is a full-thickness burn painless?', a:'Nerve endings are destroyed'},
+          {q:'Which burn never heals without grafting?', a:'Full thickness (3rd degree)'}
+        ]
+      },
+      {
+        title:'Rule of Nines & body surface area',
+        body:`
+        <table>
+          <tr><th>Region</th><th>Adult %</th><th>Child</th></tr>
+          <tr><td>Head + neck</td><td>9%</td><td>18% (larger in kids)</td></tr>
+          <tr><td>Each arm</td><td>9%</td><td>9%</td></tr>
+          <tr><td>Chest / back</td><td>18% each</td><td>18% each</td></tr>
+          <tr><td>Each leg</td><td>18%</td><td>13.5% (smaller in kids)</td></tr>
+          <tr><td>Perineum</td><td>1%</td><td>1%</td></tr>
+        </table>
+        <p><b>Palm method:</b> patient's palm + fingers ≈ 1% TBSA (small/scattered burns). <b>Lund & Browder chart</b> is the most accurate, especially in children.</p>`,
+        pearls:[
+          {q:'Rule of Nines — each adult leg?', a:'18%'},
+          {q:'Rule of Nines — adult head?', a:'9%'},
+          {q:'Palm method: 1 palm =', a:'1% TBSA'},
+          {q:'Most accurate TBSA tool in children?', a:'Lund & Browder chart'}
+        ]
+      },
+      {
+        title:'Fluid resuscitation — Parkland formula',
+        body:`
+        <p style="font-family:var(--mono);font-size:16px;color:var(--text);background:var(--panel-2);padding:12px 14px;border-radius:8px;border:1px solid var(--border);">
+          Total fluid (24h) = <b>4 × weight (kg) × % TBSA burned</b>
+        </p>
+        <ul>
+          <li>Fluid of choice: <b>Hartmann's / Lactated Ringer's</b> — not normal saline (hyperchloremic acidosis)</li>
+          <li><b>First 8 hours:</b> give HALF the total — calculated from <span class="crit">time of burn</span>, not arrival</li>
+          <li><b>Next 16 hours:</b> remaining half</li>
+          <li>IV fluid threshold: adults &gt;15% TBSA, children &gt;10% TBSA</li>
+          <li>Best monitor of adequacy: <b>urine output</b> — 0.5–1 mL/kg/hr (adult), 1–2 mL/kg/hr for electrical burns (clears myoglobin)</li>
+        </ul>
+        <p><i>Worked example — 70kg patient, 30% burns: 4×70×30 = 8400 mL/24h → 4200 mL first 8h → 4200 mL next 16h.</i></p>`,
+        pearls:[
+          {q:'Parkland formula?', a:'4 × weight(kg) × %TBSA'},
+          {q:'Fluid of choice in burns resuscitation?', a:"Hartmann's (Lactated Ringer's)"},
+          {q:'First 8h volume is calculated from...?', a:'Time of the burn, not hospital arrival'},
+          {q:'Best bedside monitor of resuscitation adequacy?', a:'Urine output (0.5–1 mL/kg/hr)'},
+          {q:'Why avoid normal saline in burns?', a:'Causes hyperchloremic metabolic acidosis'}
+        ]
+      },
+      {
+        title:'Complications & referral criteria',
+        body:`
+        <ul>
+          <li><b>Most common death after resuscitation:</b> sepsis / infection</li>
+          <li><b>Curling's ulcer</b> — stress ulcer of the duodenum; give PPI prophylaxis</li>
+          <li><b>Marjolin's ulcer</b> — squamous cell carcinoma arising in a chronic burn scar</li>
+          <li><b>Escharotomy</b> — incision through eschar only (not fascia) for circumferential full-thickness burns causing compartment syndrome or chest wall restriction</li>
+          <li><b>Electrical burns:</b> cardiac arrhythmia is the immediate killer; force urine output to 1–2 mL/kg/hr and alkalinize urine to clear myoglobin — surface damage always underestimates internal injury</li>
+        </ul>
+        <h4>Refer to burn center if</h4>
+        <ul>
+          <li>Partial thickness &gt;10% TBSA, or ANY full-thickness burn</li>
+          <li>Face, hands, feet, genitalia, perineum, or major joints involved</li>
+          <li>Electrical, chemical, or inhalation injury; circumferential burns</li>
+        </ul>`,
+        pearls:[
+          {q:'#1 cause of death after burns resuscitation?', a:'Sepsis / infection'},
+          {q:"Curling's ulcer occurs where?", a:'Duodenum (stress ulcer) — PPI prophylaxis'},
+          {q:"Marjolin's ulcer is what type of cancer?", a:'Squamous cell carcinoma in a chronic burn scar'},
+          {q:'Escharotomy is indicated for?', a:'Circumferential full-thickness burns → compartment syndrome'},
+          {q:'Immediate cause of death in electrical burns?', a:'Cardiac arrhythmia (VF)'},
+          {q:'Urine output target in electrical burns?', a:'1–2 mL/kg/hr (to flush myoglobin)'}
+        ]
+      }
+    ]
+  },
+  {
+    id:'shock', label:'Hemorrhage & Shock', tag:'F2-S-003',
+    intro:'ATLS hemorrhage classes, the four shock families, and what each vital sign is trying to tell you.',
+    topics:[
+      {
+        title:'Classes of hemorrhage (ATLS)',
+        body:`
+        <table>
+          <tr><th>Class</th><th>Blood loss</th><th>HR</th><th>BP</th><th>UO</th><th>Mental state</th></tr>
+          <tr><td>I</td><td>&lt;750 mL (&lt;15%)</td><td class="ok">Normal</td><td>Normal</td><td>&gt;30 mL/hr</td><td>Normal</td></tr>
+          <tr><td>II</td><td>750–1500 mL (15–30%)</td><td class="warn">100–120</td><td class="ok">Normal (compensated)</td><td>20–30 mL/hr</td><td>Anxious</td></tr>
+          <tr><td>III</td><td>1500–2000 mL (30–40%)</td><td class="warn">120–140</td><td class="crit">↓ Falls</td><td>5–20 mL/hr</td><td>Confused</td></tr>
+          <tr><td>IV</td><td>&gt;2000 mL (&gt;40%)</td><td class="crit">&gt;140</td><td class="crit">Very low</td><td>&lt;5 mL/hr</td><td>Lethargic</td></tr>
+        </table>
+        <p><b>Earliest sign of hemorrhage:</b> tachycardia. BP stays normal through Class II thanks to compensation — it only falls in Class III. That gap is a favourite exam trap.</p>
+        <h4>Response to fluid challenge</h4>
+        <ul>
+          <li><b>Rapid responder</b> — vitals normalize and stay normal → bleeding controlled</li>
+          <li><b>Transient responder</b> — improves then deteriorates → <span class="warn">ongoing bleeding</span>, needs blood + surgery</li>
+          <li><b>Non-responder</b> — no improvement → massive hemorrhage, immediate surgery</li>
+        </ul>`,
+        pearls:[
+          {q:'Earliest sign of hemorrhage?', a:'Tachycardia'},
+          {q:'Class II hemorrhage — is BP low or normal?', a:'Normal (compensated) — it only drops in Class III'},
+          {q:'Blood loss defining Class IV?', a:'>2000 mL (>40%)'},
+          {q:'Transient responder to fluids means...?', a:'Ongoing hemorrhage — needs blood + surgical control'},
+          {q:'Most effective immediate control of external bleeding?', a:'Direct pressure'}
+        ]
+      },
+      {
+        title:'The four families of shock',
+        body:`
+        <table>
+          <tr><th>Type</th><th>Mechanism</th><th>Classic cause</th></tr>
+          <tr><td><b>Hypovolemic</b></td><td>↓ circulating volume — <span class="ok">most common overall</span></td><td>Hemorrhage, burns, GI losses</td></tr>
+          <tr><td><b>Distributive</b></td><td>Vasodilation / maldistribution</td><td><b>Septic</b> (most common), anaphylactic, neurogenic</td></tr>
+          <tr><td><b>Cardiogenic</b></td><td>Pump failure</td><td>MI, tamponade, arrhythmia</td></tr>
+          <tr><td><b>Obstructive</b></td><td>Mechanical flow obstruction</td><td><b>Tension pneumothorax</b> (most common), tamponade, massive PE</td></tr>
+        </table>
+        <ul>
+          <li><b>Neurogenic shock</b> — bradycardia (not tachycardia!) + vasodilation, from loss of sympathetic tone</li>
+          <li><b>Beck's triad</b> (tamponade) — ↓BP + ↑JVP + muffled heart sounds → pericardiocentesis</li>
+          <li><b>Septic shock</b> — early "warm shock" (flushed, vasodilated) → late "cold shock"</li>
+        </ul>`,
+        pearls:[
+          {q:'Most common type of shock overall?', a:'Hypovolemic'},
+          {q:'Most common distributive shock?', a:'Septic shock'},
+          {q:"Beck's triad = ?', a:'↓BP + ↑JVP + muffled heart sounds → cardiac tamponade"},
+          {q:'Heart rate in neurogenic shock?', a:'Bradycardia — loss of sympathetic tone'},
+          {q:'Most common obstructive shock?', a:'Tension pneumothorax'}
+        ]
+      },
+      {
+        title:'Septic shock management (Hour-1 bundle)',
+        body:`
+        <ol style="color:var(--text-dim);font-size:13.8px;line-height:1.8;padding-left:19px;">
+          <li>Blood cultures — <b>before</b> antibiotics</li>
+          <li><b>Broad-spectrum antibiotics within 1 hour</b> — most critical step</li>
+          <li>30 mL/kg crystalloid</li>
+          <li><b>Norepinephrine</b> if MAP &lt;65 mmHg despite fluids (first-line vasopressor)</li>
+          <li>Repeat lactate; source control (drain / remove line)</li>
+        </ol>
+        <p><b>Best single monitor of tissue perfusion:</b> serum lactate. CVP is raised in cardiogenic/obstructive shock, low in hypovolemic.</p>`,
+        pearls:[
+          {q:'Antibiotic timing target in sepsis?', a:'Within 1 hour of recognition'},
+          {q:'First-line vasopressor in septic shock?', a:'Norepinephrine'},
+          {q:'Target MAP in septic shock?', a:'≥65 mmHg'},
+          {q:'Best single monitor of tissue perfusion in shock?', a:'Serum lactate'}
+        ]
+      }
+    ]
+  },
+  {
+    id:'infectious', label:'Infectious Diseases', tag:'F2-M-001/002',
+    intro:'Telling bacterial from viral at the bedside, and the red flags that should never wait.',
+    topics:[
+      {
+        title:'Bacterial vs viral — pattern recognition',
+        body:`
+        <table>
+          <tr><th>Feature</th><th>Bacterial</th><th>Viral</th></tr>
+          <tr><td>Fever</td><td>High, with rigors</td><td>Low–moderate</td></tr>
+          <tr><td>WBC</td><td><b>Neutrophilia</b> + left shift</td><td><b>Lymphocytosis</b> or normal/low</td></tr>
+          <tr><td>CRP</td><td>Markedly ↑ (&gt;100)</td><td>Mildly ↑</td></tr>
+          <tr><td>Procalcitonin</td><td><b>↑ (&gt;0.5)</b></td><td>Normal</td></tr>
+          <tr><td>Discharge</td><td>Purulent</td><td>Serous / clear</td></tr>
+          <tr><td>Responds to antibiotics</td><td>Yes</td><td>No</td></tr>
+        </table>
+        <p>Signature clues: <b>rusty sputum</b> → S. pneumoniae lobar pneumonia. <b>Atypical lymphocytes + positive monospot</b> → EBV infectious mononucleosis. <b>Breakbone fever</b> → dengue.</p>`,
+        pearls:[
+          {q:'Bacterial infection — WBC pattern?', a:'Neutrophilia + left shift'},
+          {q:'Viral infection — WBC pattern?', a:'Lymphocytosis (or normal/low)'},
+          {q:'Most specific marker separating bacterial from viral?', a:'Procalcitonin'},
+          {q:'Rusty sputum in pneumonia points to?', a:'Streptococcus pneumoniae'},
+          {q:'Atypical lymphocytes + positive monospot?', a:'EBV / infectious mononucleosis'}
+        ]
+      },
+      {
+        title:'Red flags demanding urgent action',
+        body:`
+        <ul>
+          <li><span class="crit">Non-blanching purpuric rash + fever</span> → meningococcemia — give <b>benzylpenicillin immediately</b>, don't wait for LP</li>
+          <li><b>Stridor + drooling + high fever in a child</b> → epiglottitis — do NOT examine the throat, it can trigger total obstruction</li>
+          <li>Neck stiffness + fever + photophobia → meningitis</li>
+          <li>Rapidly spreading cellulitis with disproportionate pain → necrotizing fasciitis (surgical emergency)</li>
+        </ul>
+        <h4>Infection control</h4>
+        <ul>
+          <li><b>Hand hygiene</b> — single most important measure</li>
+          <li><b>Airborne</b> precautions (N95 + negative pressure): TB, measles, chickenpox</li>
+          <li><b>Droplet</b> (surgical mask): influenza, meningococcal</li>
+          <li><b>Contact</b> (gloves+gown): MRSA, <i>C. difficile</i> — alcohol gel does NOT kill spores, use soap and water</li>
+        </ul>`,
+        pearls:[
+          {q:'Non-blanching purpuric rash + fever = ?', a:'Meningococcemia — treat immediately'},
+          {q:'Stridor + drooling + fever in a child — what NOT to do?', a:"Don't examine the throat (epiglottitis risk of total obstruction)"},
+          {q:'Single most important infection control measure?', a:'Hand hygiene'},
+          {q:'TB requires which isolation?', a:'Airborne — N95 + negative pressure room'},
+          {q:'C. difficile — which precaution, and why not alcohol gel?', a:"Contact precautions; alcohol doesn't kill spores"}
+        ]
+      }
+    ]
+  },
+  {
+    id:'community', label:'Community Medicine', tag:'F2-CM-001',
+    intro:"Health as WHO defines it, and the indicators used to measure a population's wellbeing.",
+    topics:[
+      {
+        title:'Defining & measuring health',
+        body:`
+        <p><b>WHO (1948):</b> "Health is a state of complete physical, mental and social well-being and not merely the absence of disease or infirmity." The definition covers physical, mental and social dimensions — spiritual was added later (1984) — but is criticised as utopian and unattainable ("complete" well-being).</p>
+        <h4>Mortality indicators</h4>
+        <table>
+          <tr><th>Indicator</th><th>Formula</th></tr>
+          <tr><td><b>IMR</b></td><td>Deaths &lt;1yr ÷ live births × 1000 — <span class="ok">best single indicator of community health</span></td></tr>
+          <tr><td>U5MR</td><td>Deaths &lt;5yrs ÷ live births × 1000</td></tr>
+          <tr><td>MMR</td><td>Maternal deaths ÷ live births × 100,000</td></tr>
+          <tr><td>Case fatality rate</td><td>Deaths from disease ÷ cases × 100</td></tr>
+        </table>
+        <h4>Incidence vs prevalence</h4>
+        <ul>
+          <li><b>Incidence</b> = new cases → reflects effectiveness of prevention</li>
+          <li><b>Prevalence</b> = all existing cases → better for planning health services (= incidence × duration)</li>
+        </ul>
+        <h4>Composite indicators</h4>
+        <ul>
+          <li><b>DALY</b> — Disability-Adjusted Life Years (burden of disease)</li>
+          <li><b>HDI</b> — life expectancy + education + income</li>
+          <li><b>PQLI</b> — IMR + adult literacy + life expectancy at age 1</li>
+        </ul>`,
+        pearls:[
+          {q:"Best single indicator of a community's health status?', a:'Infant Mortality Rate (IMR)"},
+          {q:'IMR formula?', a:'Deaths <1yr ÷ live births × 1000'},
+          {q:'DALY stands for?', a:'Disability-Adjusted Life Years'},
+          {q:'Which is better for planning services — incidence or prevalence?', a:'Prevalence (shows disease burden)'},
+          {q:'PQLI components?', a:'IMR + adult literacy + life expectancy at age 1'}
+        ]
+      }
+    ]
+  },
+  {
+    id:'safety', label:'Patient Safety', tag:'F2-PS-001/002',
+    intro:'The vocabulary of error, the Swiss Cheese model, and how medication mistakes are actually prevented.',
+    topics:[
+      {
+        title:'The vocabulary of error',
+        body:`
+        <table>
+          <tr><th>Term</th><th>Meaning</th></tr>
+          <tr><td><b>Slip</b></td><td>Correct plan, wrong execution</td></tr>
+          <tr><td><b>Lapse</b></td><td>Memory failure — forgot to do something</td></tr>
+          <tr><td><b>Mistake</b></td><td>Wrong plan, executed correctly</td></tr>
+          <tr><td><b>Violation</b></td><td><span class="crit">Deliberate</span> deviation from rules</td></tr>
+          <tr><td><b>Near miss</b></td><td>Error caught <span class="ok">before</span> it reaches the patient</td></tr>
+          <tr><td><b>Adverse event</b></td><td>Harm that <span class="crit">actually occurred</span></td></tr>
+          <tr><td><b>Sentinel event</b></td><td>Unexpected serious harm/death, e.g. wrong-site surgery</td></tr>
+          <tr><td><b>Hindsight bias</b></td><td>Judging a past decision unfairly, knowing the outcome</td></tr>
+        </table>
+        <h4>Swiss Cheese Model — James Reason</h4>
+        <p>Each layer of defense is a slice with holes. Error reaches the patient only when the holes in <b>multiple layers align</b> — the point being that failures are almost always systemic, not one person's fault.</p>`,
+        pearls:[
+          {q:'Near miss vs adverse event — the key difference?', a:'Near miss caught before reaching patient; adverse event = harm occurred'},
+          {q:'A deliberate rule-break (not a mistake) is called a...?', a:'Violation'},
+          {q:'Who described the Swiss Cheese Model?', a:'James Reason'},
+          {q:'What does the Swiss Cheese Model teach?', a:'Errors happen when multiple system failures align — systems thinking, not blame'}
+        ]
+      },
+      {
+        title:'Human factors & communication',
+        body:`
+        <ul>
+          <li><b>Communication failure</b> — the single most common contributing factor to adverse events</li>
+          <li><b>SBAR</b> — Situation, Background, Assessment, Recommendation — structured handover tool</li>
+          <li><b>Hierarchy gradient</b> — junior staff hesitant to speak up → errors go unreported</li>
+          <li>Fatigue and stress both narrow attention and impair judgment/reaction time</li>
+        </ul>`,
+        pearls:[
+          {q:'#1 contributing factor to adverse events?', a:'Communication failure'},
+          {q:'SBAR stands for?', a:'Situation, Background, Assessment, Recommendation'}
+        ]
+      },
+      {
+        title:'Medication safety',
+        body:`
+        <ul>
+          <li><b>5 Rights:</b> Right Patient, Drug, Dose, Route, Time</li>
+          <li><b>Most dangerous administration error:</b> giving <span class="crit">undiluted concentrated KCl</span> → cardiac arrest</li>
+          <li><b>LASA drugs</b> (look-alike/sound-alike) — store separately, label clearly</li>
+          <li><b>High-alert medications:</b> concentrated KCl/NaCl, insulin, heparin, warfarin, chemotherapy, opioids, neuromuscular blockers — need independent double-checks</li>
+          <li><b>TDM (therapeutic drug monitoring)</b> required for: digoxin, lithium, phenytoin, aminoglycosides, vancomycin, cyclosporine, warfarin</li>
+          <li><b>Root Cause Analysis</b> — finds system-level causes, not individuals to blame; needs a no-blame reporting culture</li>
+        </ul>`,
+        pearls:[
+          {q:'5 Rights of medication administration?', a:'Patient, Drug, Dose, Route, Time'},
+          {q:'Most dangerous drug error and its consequence?', a:'Undiluted concentrated KCl → cardiac arrest'},
+          {q:'What does Root Cause Analysis aim to find?', a:'System-level causes, not individual blame'},
+          {q:'Name 3 drugs requiring TDM.', a:'e.g. Digoxin, lithium, phenytoin (also aminoglycosides, vancomycin, warfarin)'}
+        ]
+      }
+    ]
+  },
+  {
+    id:'behavioral', label:'Behavioral Science', tag:'F2-BhS-001',
+    intro:"Why patients do — or don't — follow advice, and the models used to move them toward change.",
+    topics:[
+      {
+        title:'Models of health behavior change',
+        body:`
+        <h4>Health Belief Model</h4>
+        <p>Perceived susceptibility, perceived severity, perceived benefits, perceived barriers, cues to action, and <b>self-efficacy</b> — the construct most strongly tied to actually changing behavior.</p>
+        <h4>Theory of Planned Behavior</h4>
+        <p>Attitude + subjective norms (social pressure) + perceived behavioral control → intention → behavior. Intention is the direct predictor of behavior.</p>
+        <h4>Transtheoretical Model (Stages of Change)</h4>
+        <table>
+          <tr><th>Stage</th><th>Patient sounds like...</th></tr>
+          <tr><td>Precontemplation</td><td>"This doesn't affect me"</td></tr>
+          <tr><td><b>Contemplation</b></td><td>"Maybe I should quit..." (thinking about it, not ready)</td></tr>
+          <tr><td>Preparation</td><td>"I'll quit next month"</td></tr>
+          <tr><td>Action</td><td>"I quit 2 weeks ago"</td></tr>
+          <tr><td>Maintenance</td><td>Smoke-free &gt;6 months</td></tr>
+        </table>`,
+        pearls:[
+          {q:'HBM construct most linked to actual behavior change?', a:'Self-efficacy'},
+          {q:'TPB — the direct predictor of behavior?', a:'Behavioral intention'},
+          {q:'"Thinking about quitting for 6 months but not ready" = which stage?', a:'Contemplation'},
+          {q:'Technique used to move a patient through the stages of change?', a:'Motivational interviewing'}
+        ]
+      }
+    ]
+  }
+];
+
+/* Rapid-fire 40Q drill, tagged to sections */
+const drillItems = [
+  {cat:'wound', q:'First cells to arrive in wound healing?', a:'Neutrophils'},
+  {cat:'wound', q:'Most important cells for wound healing?', a:'Macrophages'},
+  {cat:'wound', q:'First type of collagen produced in a wound?', a:'Type III collagen'},
+  {cat:'wound', q:'Maximum tensile strength of a healed wound?', a:'~80% of original tensile strength'},
+  {cat:'burns', q:'Cooling burns — duration and temperature?', a:'20 minutes of cool (not cold) running water'},
+  {cat:'burns', q:'Parkland formula?', a:'4 × weight (kg) × % TBSA burned'},
+  {cat:'burns', q:"Fluid of choice for burns resuscitation?', a:'Hartmann's solution (Lactated Ringer's)"},
+  {cat:'burns', q:'Best monitor of adequate burns resuscitation?', a:'Urine output (0.5–1 mL/kg/hour)'},
+  {cat:'burns', q:'Which burn depth is painless?', a:'Full thickness (3rd degree) — nerve endings destroyed'},
+  {cat:'burns', q:'Most common cause of death after burns resuscitation?', a:'Sepsis / infection'},
+  {cat:'burns', q:'Escharotomy is indicated for?', a:'Circumferential full-thickness burns (compartment syndrome)'},
+  {cat:'burns', q:'Electrical burns — immediate cause of death?', a:'Cardiac arrhythmia (VF)'},
+  {cat:'shock', q:'First sign of hemorrhage?', a:'Tachycardia'},
+  {cat:'shock', q:'Class II hemorrhage — is BP low or normal?', a:'Normal (compensated)'},
+  {cat:'shock', q:'Most effective immediate control of external hemorrhage?', a:'Direct pressure'},
+  {cat:'shock', q:'Vasopressor of choice in septic shock?', a:'Norepinephrine'},
+  {cat:'shock', q:'Best monitor of tissue perfusion in shock?', a:'Serum lactate'},
+  {cat:'shock', q:"Beck's triad = ?', a:'↓BP + ↑JVP + muffled heart sounds (cardiac tamponade)"},
+  {cat:'shock', q:'Neurogenic shock — heart rate is?', a:'Bradycardia (loss of sympathetic tone)'},
+  {cat:'community', q:'WHO definition of health?', a:'Complete physical, mental & social well-being — not merely absence of disease'},
+  {cat:'community', q:"Best single indicator of a community's health status?", a:'Infant Mortality Rate (IMR)'},
+  {cat:'community', q:'IMR formula?', a:'Deaths <1yr ÷ live births × 1000'},
+  {cat:'community', q:'DALY stands for?', a:'Disability-Adjusted Life Years'},
+  {cat:'infectious', q:'Bacterial infection — WBC shows?', a:'Neutrophilia (with left shift)'},
+  {cat:'infectious', q:'Viral infection — WBC shows?', a:'Lymphocytosis (or normal/low WBC)'},
+  {cat:'infectious', q:'Most specific marker — bacterial vs viral?', a:'Procalcitonin'},
+  {cat:'infectious', q:'Non-blanching purpuric rash + fever = ?', a:'Meningococcemia — treat immediately'},
+  {cat:'infectious', q:'Most important infection control measure?', a:'Hand hygiene'},
+  {cat:'infectious', q:'TB isolation type?', a:'Airborne isolation (N95 + negative pressure room)'},
+  {cat:'safety', q:'5 Rights of drug administration?', a:'Right Patient, Drug, Dose, Route, Time'},
+  {cat:'safety', q:'Most dangerous drug administration error?', a:'Undiluted concentrated KCl → cardiac arrest'},
+  {cat:'safety', q:'Swiss Cheese Model was described by?', a:'James Reason'},
+  {cat:'safety', q:'SBAR stands for?', a:'Situation, Background, Assessment, Recommendation'},
+  {cat:'safety', q:'Most common cause of adverse events in healthcare?', a:'Communication failure'},
+  {cat:'safety', q:'Near miss vs adverse event — the difference?', a:'Near miss = caught before reaching patient; adverse event = harm occurred'},
+  {cat:'behavioral', q:'Health Belief Model — construct most tied to behavior change?', a:'Self-efficacy'},
+  {cat:'behavioral', q:'"Thinking about quitting for 6 months, not ready" = which stage?', a:'Contemplation stage'},
+  {cat:'burns', q:"Curling's ulcer is found in?", a:'Stomach / duodenum (stress ulcer in burns patients)'},
+  {cat:'burns', q:"Marjolin's ulcer is?", a:'Squamous cell carcinoma in a chronic burn scar'},
+  {cat:'burns', q:'Rule of Nines — each leg = ?', a:'18%'}
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let currentSection = sections[0].id;
+let pearlsSeen = new Set();
+let drillCorrect = 0, drillWrong = 0, drillIndex = 0, drillOrder = [], streak = 0, bestStreak = 0;
+
+/* ============================================================
+   BUILD SIDEBAR
+   ============================================================ */
+const navList = document.getElementById('navList');
+sections.forEach(sec=>{
+  const btn = document.createElement('button');
+  btn.className = 'nav-item' + (sec.id===currentSection?' active':'');
+  btn.dataset.id = sec.id;
+  const count = sec.topics.reduce((n,t)=>n+t.pearls.length,0);
+  btn.innerHTML = `<span class="tick"></span><span>${sec.label}</span><span class="nav-count">${count}</span>`;
+  btn.onclick = ()=> showSection(sec.id);
+  navList.appendChild(btn);
+});
+
+/* ============================================================
+   BUILD MAIN CONTENT
+   ============================================================ */
+const main = document.getElementById('main');
+sections.forEach(sec=>{
+  const s = document.createElement('section');
+  s.className = 'section' + (sec.id===currentSection?' active':'');
+  s.id = 'sec-'+sec.id;
+
+  let html = `<div class="section-head">
+    <div class="eyebrow">${sec.tag}</div>
+    <h1>${sec.label}</h1>
+    <p>${sec.intro}</p>
+  </div>`;
+
+  sec.topics.forEach((topic, ti)=>{
+    const topicId = sec.id+'-t'+ti;
+    html += `<div class="topic" id="${topicId}">
+      <div class="topic-head" onclick="toggleTopic('${topicId}')">
+        <span class="chev">▶</span>
+        <h3>${topic.title}</h3>
+        <span class="topic-tag">${topic.pearls.length} pearls</span>
+      </div>
+      <div class="topic-body">
+        ${topic.body}
+        <h4>Flip to test yourself</h4>
+        <div class="pearl-row">`;
+    topic.pearls.forEach((p, pi)=>{
+      const pid = topicId+'-p'+pi;
+      html += `<div class="pearl" id="${pid}" onclick="flipPearl('${pid}')">
+        <div class="pearl-inner">
+          <div class="pearl-face front"><div class="q">${p.q}</div><div class="hint">tap to reveal</div></div>
+          <div class="pearl-face back"><div class="a">${p.a}</div></div>
+        </div>
+      </div>`;
+    });
+    html += `</div></div></div>`;
+  });
+
+  s.innerHTML = html;
+  main.appendChild(s);
+});
+// open first topic of first section by default
+document.querySelector('#sec-'+currentSection+' .topic')?.classList.add('open');
+
+function showSection(id){
+  currentSection = id;
+  document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active', s.id==='sec-'+id));
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active', b.dataset.id===id));
+  document.getElementById('sidebar').classList.remove('open');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function toggleTopic(id){
+  document.getElementById(id).classList.toggle('open');
+}
+
+function flipPearl(id){
+  const el = document.getElementById(id);
+  const wasFlipped = el.classList.contains('flipped');
+  el.classList.toggle('flipped');
+  if(!wasFlipped){
+    pearlsSeen.add(id);
+    document.getElementById('statReviewed').textContent = pearlsSeen.size;
+  }
+}
+
+document.getElementById('mobileToggle').onclick = ()=>{
+  document.getElementById('sidebar').classList.toggle('open');
+};
+
+/* ============================================================
+   DRILL MODE
+   ============================================================ */
+const drillOverlay = document.getElementById('drillOverlay');
+const drillCard = document.getElementById('drillCard');
+
+function shuffle(arr){
+  const a = arr.slice();
+  for(let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+
+function startDrill(){
+  drillOrder = shuffle(drillItems);
+  drillIndex = 0; drillCorrect = 0; drillWrong = 0;
+  drillOverlay.classList.add('active');
+  renderDrill();
+}
+
+function catLabel(cat){
+  const s = sections.find(s=>s.id===cat);
+  return s ? s.label : cat;
+}
+
+function renderDrill(){
+  if(drillIndex >= drillOrder.length){
+    const total = drillCorrect+drillWrong;
+    const pct = total ? Math.round(drillCorrect/total*100) : 0;
+    drillCard.innerHTML = `
+      <button class="drill-close" onclick="closeDrill()">✕</button>
+      <div class="drill-done">
+        <div class="score">${pct}%</div>
+        <p>${drillCorrect} correct out of ${total} · best streak ${bestStreak}</p>
+        <button class="btn primary" onclick="startDrill()">Run again</button>
+        <button class="btn" onclick="closeDrill()">Close</button>
+      </div>`;
+    updateStats();
+    return;
+  }
+  const item = drillOrder[drillIndex];
+  drillCard.innerHTML = `
+    <button class="drill-close" onclick="closeDrill()">✕</button>
+    <div class="drill-meta">
+      <span class="cat">${catLabel(item.cat)}</span>
+      <span>${drillIndex+1} / ${drillOrder.length}</span>
+    </div>
+    <div class="drill-progress"><div class="drill-progress-bar" style="width:${(drillIndex/drillOrder.length*100)}%"></div></div>
+    <div class="drill-q">${item.q}</div>
+    <div class="drill-answer" id="drillAnswerBox">${item.a}</div>
+    <div class="drill-btns" id="drillBtns">
+      <button class="btn primary" onclick="revealDrill()">Reveal answer</button>
+      <button class="btn" onclick="skipDrill()">Skip →</button>
+    </div>`;
+}
+
+function revealDrill(){
+  document.getElementById('drillAnswerBox').classList.add('shown');
+  document.getElementById('drillBtns').innerHTML = `
+    <button class="btn correct" onclick="markDrill(true)">✓ I had it right</button>
+    <button class="btn wrong" onclick="markDrill(false)">✕ I missed it</button>`;
+}
+
+function markDrill(correct){
+  if(correct){ drillCorrect++; streak++; bestStreak=Math.max(bestStreak,streak); }
+  else { drillWrong++; streak=0; }
+  updateStats();
+  drillIndex++;
+  renderDrill();
+}
+
+function skipDrill(){
+  drillIndex++;
+  renderDrill();
+}
+
+function closeDrill(){
+  drillOverlay.classList.remove('active');
+}
+
+document.getElementById('drillLaunch').onclick = startDrill;
+drillOverlay.addEventListener('click', (e)=>{ if(e.target===drillOverlay) closeDrill(); });
+
+function updateStats(){
+  const total = drillCorrect+drillWrong;
+  const accEl = document.getElementById('statAcc');
+  const streakEl = document.getElementById('statStreak');
+  streakEl.textContent = streak;
+  if(total===0){ accEl.textContent='—'; }
+  else {
+    const pct = Math.round(drillCorrect/total*100);
+    accEl.textContent = pct+'%';
+    const wave = document.getElementById('wavePath');
+    const readouts = document.querySelectorAll('.readout .val');
+    let color = 'var(--green)';
+    if(pct < 40) color = 'var(--red)';
+    else if(pct < 70) color = 'var(--amber)';
+    wave.style.stroke = color;
+    accEl.style.color = color;
+  }
+}
+</script>
+</body>
+</html>
